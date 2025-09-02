@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Anoma Explorer Lite (Mock)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="description" content="Intent-centric mock explorer with infinite auto-simulation and solver performance.">
+  <style>
+    * { scrollbar-width: thin; scrollbar-color: #94a3b8 transparent; }
+    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+    .chip { padding: .25rem .5rem; border-radius: 9999px; background:#0f172a; border:1px solid #334155; font-size:.75rem; }
+    .status-on { box-shadow: 0 0 0 2px rgb(217 70 239); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+  <!-- HEADER -->
+  <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur">
+    <div class="mx-auto max-w-7xl px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <svg width="30" height="30" viewBox="0 0 24 24" class="text-fuchsia-400">
+          <path fill="currentColor" d="M12 2l2.39 4.84L20 7.27l-3.9 3.8.92 5.37L12 14.77 7 16.44l.92-5.37L4 7.27l5.61-.43z"/>
+        </svg>
+        <div>
+          <h1 class="text-lg font-semibold">Anoma Explorer <span class="text-slate-400">Lite (Mock)</span></h1>
+          <p class="text-xs text-slate-400">Intent-centric flow demo • simulated data only</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="flex items-center gap-2 text-sm">
+          <input id="autoSim" type="checkbox" class="h-4 w-4 accent-fuchsia-500" checked>
+          Auto-simulate
+        </label>
+        <a href="https://anoma.net/" target="_blank" class="text-xs text-slate-400 hover:text-slate-200 underline">anoma.net</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 py-6 space-y-6">
+    <!-- CONTROLS -->
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <input id="searchInput" placeholder="Search: address / intent / asset / solver..." class="flex-1 min-w-[240px] px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 focus:outline-none focus:ring-2 focus:ring-fuchsia-500 placeholder:text-slate-500">
+        <select id="sortSelect" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800">
+          <option value="time_desc">Newest → Oldest</option>
+          <option value="time_asc">Oldest → Newest</option>
+          <option value="amount_desc">Amount: High → Low</option>
+          <option value="amount_asc">Amount: Low → High</option>
+        </select>
+        <select id="pageSize" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800">
+          <option value="10">10 / page</option>
+          <option value="20">20 / page</option>
+          <option value="50">50 / page</option>
+        </select>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-400">Status:</span>
+          <button data-status="ALL" class="status-chip chip">All</button>
+          <button data-status="PENDING" class="status-chip chip text-yellow-300 border-yellow-700/50 bg-yellow-500/15">Pending</button>
+          <button data-status="MATCHED" class="status-chip chip text-emerald-300 border-emerald-700/50 bg-emerald-500/15">Matched</button>
+          <button data-status="FAILED" class="status-chip chip text-rose-300 border-rose-700/50 bg-rose-500/15">Failed</button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-400">Chains:</span>
+          <div id="chainFilter" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- KPIs -->
+        <div class="ml-auto grid grid-cols-3 gap-3 min-w-[320px]">
+          <div class="rounded-xl border border-slate-800 bg-slate-900 p-3">
+            <p class="text-[11px] text-slate-400">Total</p>
+            <p id="kpiTotal" class="text-xl font-semibold mt-0.5">—</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900 p-3">
+            <p class="text-[11px] text-slate-400">Matched</p>
+            <p id="kpiMatched" class="text-xl font-semibold mt-0.5 text-emerald-300">—</p>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900 p-3">
+            <p class="text-[11px] text-slate-400">Pending</p>
+            <p id="kpiPending" class="text-xl font-semibold mt-0.5 text-yellow-300">—</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTENT TABLE (moved up) -->
+    <section class="rounded-2xl border border-slate-800 overflow-hidden">
+      <div class="overflow-x-auto bg-slate-900">
+        <table class="min-w-full">
+          <thead class="bg-slate-800/60 text-slate-300 text-xs uppercase">
+            <tr>
+              <th class="text-left px-4 py-3">Time</th>
+              <th class="text-left px-4 py-3">Intent</th>
+              <th class="text-left px-4 py-3">Amount</th>
+              <th class="text-left px-4 py-3">Route</th>
+              <th class="text-left px-4 py-3">Solver</th>
+              <th class="text-left px-4 py-3">Status</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="text-sm divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+      <div class="flex items-center justify-between px-4 py-3 bg-slate-900 border-t border-slate-800">
+        <div class="text-xs text-slate-400"><span id="pageInfo">—</span></div>
+        <div class="flex items-center gap-2">
+          <button id="prevPage" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm disabled:opacity-40">Prev</button>
+          <button id="nextPage" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm disabled:opacity-40">Next</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SOLVER PERFORMANCE (moved to bottom & horizontal) -->
+    <section class="rounded-2xl border border-slate-800 bg-slate-900">
+      <div class="flex items-center justify-between px-4 py-2 border-b border-slate-800">
+        <div class="text-sm text-slate-300">Solver performance</div>
+        <button id="refreshSolvers" class="text-xs px-2 py-1 rounded bg-slate-800 border border-slate-700">Refresh</button>
+      </div>
+      <div class="p-3 overflow-x-auto">
+        <div id="solverWrap" class="flex gap-3 min-w-max">
+          <!-- cards injected horizontally -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL -->
+  <div id="modal" class="fixed inset-0 hidden items-center justify-center bg-slate-950/80 p-4">
+    <div class="w-full max-w-2xl rounded-2xl border border-slate-800 bg-slate-900 shadow-xl">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+        <h3 class="font-semibold">Intent details</h3>
+        <button id="closeModal" class="text-slate-400 hover:text-slate-200">✕</button>
+      </div>
+      <div id="modalBody" class="p-5 text-sm space-y-3"></div>
+      <div class="px-5 py-4 border-t border-slate-800 flex justify-end gap-2">
+        <button id="copyJSON" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm">Copy JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Constants ----------
+    const CHAINS = ["Ethereum","Namada","Osmosis","Cosmos","Solana","Arbitrum","Polygon","Avalanche"];
+    const ASSETS = ["ETH","ATOM","OSMO","NAM","USDC","USDT","WBTC"];
+    const SOLVERS = ["Shrimpers","ShrimpX","WizardRoute","CrossHop","ZKMatch","Atomix"];
+    const STATUS = ["PENDING","MATCHED","FAILED"];
+
+    // ---------- State ----------
+    const state = {
+      intents: [],
+      filters: { status: "ALL", chains: new Set(), search: "", sort: "time_desc", page: 1, pageSize: 10 },
+      autoTimer: null,
+      lastId: 1000,
+      selected: null,
+      solvers: {}
+    };
+
+    // ---------- Utils ----------
+    const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+    const sample = (arr) => arr[rand(0, arr.length - 1)];
+    const now = () => Date.now();
+    const fmtTime = (ms) => new Date(ms).toLocaleString(undefined, { hour12:false });
+    const badge = (s) => ({
+      PENDING: "bg-yellow-500/15 text-yellow-300 border-yellow-700/50",
+      MATCHED: "bg-emerald-500/15 text-emerald-300 border-emerald-700/50",
+      FAILED: "bg-rose-500/15 text-rose-300 border-rose-700/50",
+    }[s] || "bg-slate-800 border-slate-700");
+
+    function randomAddress(){
+      const hex = [...crypto.getRandomValues(new Uint8Array(20))]
+        .map(b => b.toString(16).padStart(2,'0')).join('');
+      return "0x"+hex;
+    }
+    function routeHops(){ return [...CHAINS].sort(()=>Math.random()-0.5).slice(0, rand(2,4)); }
+    function makeIntent(){
+      const from = sample(ASSETS), to = sample(ASSETS.filter(a=>a!==from));
+      const amount = +(Math.random()* (["ETH","WBTC"].includes(from)?1.6:2500) + (["ETH","WBTC"].includes(from)?0.01:10)).toFixed(3);
+      const route = routeHops();
+      const status = sample(STATUS);
+      const shielded = Math.random() < 0.35;
+      return {
+        id: ++state.lastId,
+        user: randomAddress(),
+        intent: `${from} → ${to}`,
+        description: `Swap ${amount} ${from} to ${to}`,
+        amount, fromAsset: from, toAsset: to,
+        route, solver: sample(SOLVERS), status, shielded,
+        fee: +(Math.random()*0.015 + 0.002).toFixed(4),
+        time: now() - rand(0, 1000*60*60*24*7),
+        txHash: status==="MATCHED" ? randomAddress() : null,
+        proofBytes: shielded ? rand(25_000, 120_000) : 0
+      };
+    }
+    function seed(n=60){ const a=[]; for(let i=0;i<n;i++) a.push(makeIntent()); return a.sort((x,y)=>y.time-x.time); }
+
+    // ---------- Solver metrics ----------
+    function refreshSolvers(){
+      const out = {};
+      for(const s of SOLVERS){
+        const solved = rand(200, 1500);
+        const failed = rand(5, 100);
+        out[s] = {
+          score: +(Math.max(0, 100 - failed / 20 + solved / 80) + Math.random()*3).toFixed(1),
+          latencyMs: rand(120, 1200),
+          matchRatio: +((solved/(solved+failed))*100).toFixed(1),
+          solved, failed
+        };
+      }
+      state.solvers = out;
+      renderSolvers();
+    }
+    function renderSolvers(){
+      const w = document.getElementById("solverWrap");
+      const entries = Object.entries(state.solvers).sort((a,b)=>b[1].score - a[1].score);
+      w.innerHTML = entries.map(([name,m])=>`
+        <div class="border border-slate-800 rounded-xl p-3 bg-slate-900/60 min-w-[220px]">
+          <div class="flex items-center justify-between">
+            <div class="font-medium">${name}</div>
+            <div class="text-xs text-slate-400">score</div>
+          </div>
+          <div class="mt-1 flex items-center justify-between">
+            <div class="text-2xl font-semibold">${m.score}</div>
+            <div class="text-xs text-slate-400">latency</div>
+          </div>
+          <div class="mt-1 flex items-center justify-between">
+            <div class="text-sm"><span class="text-emerald-300">${m.matchRatio}%</span> match</div>
+            <div class="text-sm text-slate-300">${m.latencyMs} ms</div>
+          </div>
+          <div class="mt-1 text-[11px] text-slate-400">solved ${m.solved} • failed ${m.failed}</div>
+        </div>
+      `).join("");
+    }
+
+    // ---------- Filters / Sort / Page ----------
+    function getFiltered(){
+      let rows = [...state.intents];
+      const q = state.filters.search.trim().toLowerCase();
+      if(q){
+        rows = rows.filter(r =>
+          r.user.toLowerCase().includes(q) ||
+          (r.txHash||"").toLowerCase().includes(q) ||
+          r.intent.toLowerCase().includes(q) ||
+          r.description.toLowerCase().includes(q) ||
+          r.route.join(" ").toLowerCase().includes(q) ||
+          r.solver.toLowerCase().includes(q)
+        );
+      }
+      if(state.filters.status!=="ALL"){
+        rows = rows.filter(r=>r.status===state.filters.status);
+      }
+      if(state.filters.chains.size){
+        rows = rows.filter(r => r.route.some(c=>state.filters.chains.has(c)));
+      }
+      const s = state.filters.sort;
+      rows.sort((a,b)=>{
+        if(s==="time_desc") return b.time - a.time;
+        if(s==="time_asc") return a.time - b.time;
+        if(s==="amount_desc") return b.amount - a.amount;
+        if(s==="amount_asc") return a.amount - b.amount;
+        return 0;
+      });
+      return rows;
+    }
+    function renderKPIs(rows){
+      document.getElementById("kpiTotal").textContent = rows.length;
+      document.getElementById("kpiMatched").textContent = rows.filter(r=>r.status==="MATCHED").length;
+      document.getElementById("kpiPending").textContent = rows.filter(r=>r.status==="PENDING").length;
+    }
+    function renderTable(){
+      const rows = getFiltered();
+      renderKPIs(rows);
+
+      const size = state.filters.pageSize;
+      const pages = Math.max(1, Math.ceil(rows.length / size));
+      if(state.filters.page > pages) state.filters.page = pages;
+      const start = (state.filters.page - 1) * size;
+      const paged = rows.slice(start, start+size);
+
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = paged.map(r=>`
+        <tr class="hover:bg-slate-800/40 cursor-pointer row-intent" data-id="${r.id}">
+          <td class="px-4 py-3 whitespace-nowrap text-slate-300">${fmtTime(r.time)}</td>
+          <td class="px-4 py-3">
+            <div class="font-medium">${r.intent}${r.shielded?` <span title="Shielded / zk" class="inline-block align-middle ml-1 text-fuchsia-300">🛡️</span>`:""}</div>
+            <div class="text-xs text-slate-400">${r.description}</div>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">${r.amount} ${r.fromAsset}</td>
+          <td class="px-4 py-3">
+            <div class="flex flex-wrap gap-1 items-center">${r.route.map(c=>`<span class="chip">${c}</span>`).join('<span class="text-slate-600">→</span>')}</div>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">${r.solver}</td>
+          <td class="px-4 py-3 whitespace-nowrap"><span class="chip ${badge(r.status)}">${r.status}</span></td>
+        </tr>
+      `).join("");
+
+      // Row click -> modal
+      [...tbody.querySelectorAll(".row-intent")].forEach(tr=>{
+        const id = +tr.getAttribute("data-id");
+        tr.addEventListener("click", ()=>{ state.selected = findIntent(id); openModal(); });
+      });
+
+      document.getElementById("pageInfo").textContent = `Page ${state.filters.page}/${pages} • Rows ${rows.length}`;
+      document.getElementById("prevPage").disabled = state.filters.page<=1;
+      document.getElementById("nextPage").disabled = state.filters.page>=pages;
+    }
+
+    // ---------- Modal ----------
+    function openModal(){
+      const r = state.selected; if(!r) return;
+      const b = document.getElementById("modalBody");
+      b.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div><div class="text-slate-400 text-xs">User</div><div class="font-mono text-xs break-all">${r.user}</div></div>
+          <div><div class="text-slate-400 text-xs">Time</div><div>${fmtTime(r.time)}</div></div>
+          <div><div class="text-slate-400 text-xs">Intent</div><div>${r.intent} ${r.shielded?`<span class="ml-1 text-fuchsia-300">🛡️</span>`:""}</div></div>
+          <div><div class="text-slate-400 text-xs">Description</div><div>${r.description}</div></div>
+          <div><div class="text-slate-400 text-xs">Route</div><div class="flex flex-wrap gap-1 items-center">${r.route.map(c=>`<span class="chip">${c}</span>`).join('<span class="text-slate-600">→</span>')}</div></div>
+          <div><div class="text-slate-400 text-xs">Solver</div><div>${r.solver}</div></div>
+          <div><div class="text-slate-400 text-xs">Status</div><div><span class="chip ${badge(r.status)}">${r.status}</span></div></div>
+          <div><div class="text-slate-400 text-xs">Fee (approx)</div><div>${r.fee}</div></div>
+          <div><div class="text-slate-400 text-xs">Tx Hash</div><div class="font-mono text-xs break-all">${r.txHash||"—"}</div></div>
+          <div><div class="text-slate-400 text-xs">Proof size</div><div>${r.proofBytes? r.proofBytes+" bytes" : "—"}</div></div>
+        </div>
+      `;
+      document.getElementById("modal").classList.remove("hidden");
+      document.getElementById("modal").classList.add("flex");
+    }
+    function closeModal(){ const m=document.getElementById("modal"); m.classList.add("hidden"); m.classList.remove("flex"); }
+
+    // ---------- Chain filter chips ----------
+    function renderChainFilter(){
+      const wrap = document.getElementById("chainFilter");
+      wrap.innerHTML = CHAINS.map(c=>`
+        <label class="chip cursor-pointer">
+          <input type="checkbox" data-chain="${c}" class="accent-fuchsia-500 mr-1"> ${c}
+        </label>
+      `).join("");
+      wrap.querySelectorAll("input[type=checkbox]").forEach(cb=>{
+        const name = cb.getAttribute("data-chain");
+        cb.checked = state.filters.chains.has(name);
+        cb.addEventListener("change", e=>{
+          if(e.target.checked) state.filters.chains.add(name);
+          else state.filters.chains.delete(name);
+          state.filters.page = 1; renderTable();
+        });
+      });
+    }
+
+    // ---------- Status chips ----------
+    function wireStatusChips(){
+      const chips = document.querySelectorAll(".status-chip");
+      function select(val){
+        state.filters.status = val;
+        chips.forEach(ch=>{
+          const active = ch.getAttribute("data-status")===val;
+          ch.classList.toggle("status-on", active);
+        });
+        state.filters.page = 1; renderTable();
+      }
+      chips.forEach(ch=> ch.addEventListener("click", ()=> select(ch.getAttribute("data-status")) ));
+      select(state.filters.status);
+    }
+
+    // ---------- Auto simulate (infinite) ----------
+    function startAuto(){
+      if(state.autoTimer) return;
+      state.autoTimer = setInterval(()=>{
+        const it = makeIntent();
+        state.intents.unshift(it);
+        if(state.intents.length > 10000) state.intents.length = 10000; // memory cap
+        renderTable();
+      }, 3500);
+    }
+    function stopAuto(){ if(state.autoTimer){ clearInterval(state.autoTimer); state.autoTimer=null; } }
+
+    // ---------- Helpers ----------
+    const $ = (id)=>document.getElementById(id);
+    function findIntent(id){ return state.intents.find(x=>x.id===id); }
+    function debounce(fn,ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms); }; }
+
+    // ---------- Wire controls ----------
+    function wireControls(){
+      $("prevPage").addEventListener("click", ()=>{ state.filters.page=Math.max(1, state.filters.page-1); renderTable(); });
+      $("nextPage").addEventListener("click", ()=>{ state.filters.page=state.filters.page+1; renderTable(); });
+      $("searchInput").value = state.filters.search;
+      $("searchInput").addEventListener("input", debounce(e=>{ state.filters.search=e.target.value; state.filters.page=1; renderTable(); }, 250));
+      $("sortSelect").value = state.filters.sort;
+      $("sortSelect").addEventListener("change", e=>{ state.filters.sort=e.target.value; state.filters.page=1; renderTable(); });
+      $("pageSize").value = state.filters.pageSize;
+      $("pageSize").addEventListener("change", e=>{ state.filters.pageSize=+e.target.value; state.filters.page=1; renderTable(); });
+
+      $("autoSim").addEventListener("change", e=>{ e.target.checked ? startAuto() : stopAuto(); });
+
+      $("closeModal").addEventListener("click", closeModal);
+      $("modal").addEventListener("click", e=>{ if(e.target.id==="modal") closeModal(); });
+      $("copyJSON").addEventListener("click", ()=>{ if(!state.selected) return; navigator.clipboard.writeText(JSON.stringify(state.selected, null, 2)); alert("JSON copied."); });
+
+      $("refreshSolvers").addEventListener("click", ()=>{ refreshSolvers(); });
+    }
+
+    // ---------- Init ----------
+    (function init(){
+      state.intents = seed(60);
+      renderChainFilter();
+      wireStatusChips();
+      wireControls();
+      refreshSolvers();
+      renderTable();
+      startAuto();                 // infinite auto-simulate ON
+      setInterval(refreshSolvers, 12000); // periodic solver refresh
+    })();
+  </script>
+</body>
+</html>
